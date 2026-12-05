@@ -80,6 +80,7 @@ function render(s) {
   showMessage('');
   const cur = s.current;
   if (imgFront.getAttribute('src') !== cur.url) {
+    resetZoom(false);
     $('no-preview').hidden = true;
     setImg(imgFront, cur.url);
   }
@@ -134,7 +135,7 @@ async function decide(op) {
   await new Promise((r) => setTimeout(r, 280));
   // Show the next photo (already loaded behind) while the server catches up.
   resetCard(false);
-  if (next) { $('no-preview').hidden = true; setImg(imgFront, next.url); }
+  if (next) { resetZoom(false); $('no-preview').hidden = true; setImg(imgFront, next.url); }
   const r = await req;
   busy = false;
   if (r.data && r.data.total !== undefined) render(r.data);
@@ -172,21 +173,142 @@ function setStamps(dx, dy) {
   $('stamp-maybe').style.opacity = up ? Math.min(1, -dy / 150) : 0;
 }
 
-// Drag / swipe handling
-let drag = null;
+// Zoom: pinch with two fingers, double-tap, or trackpad pinch / Ctrl+scroll.
+// While zoomed, one finger pans instead of swiping; buttons and keys still decide.
+const MAX_ZOOM = 6;
+let zoom = { s: 1, x: 0, y: 0 };
+const zoomed = () => zoom.s > 1.01;
+
+function applyZoom(animate) {
+  const w = card.offsetWidth, h = card.offsetHeight;
+  if (zoom.s < 1.05) zoom = { s: 1, x: 0, y: 0 };
+  // Keep the photo covering the card instead of drifting off-screen.
+  zoom.x = Math.min(0, Math.max(w - w * zoom.s, zoom.x));
+  zoom.y = Math.min(0, Math.max(h - h * zoom.s, zoom.y));
+  imgFront.style.transition = animate ? 'transform .2s ease-out' : 'none';
+  imgFront.style.transform = zoomed() ? `translate(${zoom.x}px, ${zoom.y}px) scale(${zoom.s})` : '';
+  card.classList.toggle('zoomed', zoomed());
+  const badge = $('zoom-badge');
+  badge.hidden = !zoomed();
+  badge.textContent = `🔍 ${zoom.s.toFixed(1)}× · double-tap to reset`;
+}
+
+function resetZoom(animate) {
+  zoom = { s: 1, x: 0, y: 0 };
+  applyZoom(animate);
+}
+
+// Zoom to scale s, keeping the card point (px, py) under the same spot.
+function zoomAt(s, px, py, from = zoom) {
+  s = Math.min(MAX_ZOOM, Math.max(1, s));
+  const ix = (px - from.x) / from.s, iy = (py - from.y) / from.s;
+  zoom = { s, x: px - ix * s, y: py - iy * s };
+}
+
+function cardPoint(e) {
+  const r = card.getBoundingClientRect();
+  return [e.clientX - r.left, e.clientY - r.top];
+}
+
+// Drag / swipe / pinch handling
+const pointers = new Map();
+let drag = null;   // one-finger swipe (not zoomed)
+let pan = null;    // one-finger pan (zoomed)
+let pinch = null;  // two-finger zoom
+let gesture = false; // a pinch happened; ignore swipes until all fingers lift
+let lastTap = null;
+
+function startPinch() {
+  const [a, b] = [...pointers.values()];
+  pinch = {
+    d: Math.hypot(a.x - b.x, a.y - b.y) || 1,
+    mx: (a.x + b.x) / 2, my: (a.y + b.y) / 2,
+    from: { ...zoom },
+  };
+}
+
+function startPan(p) {
+  pan = { x: p.x, y: p.y, zx: zoom.x, zy: zoom.y };
+}
+
 card.addEventListener('pointerdown', (e) => {
   if (busy || !state || !state.current) return;
-  drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 };
+  const [x, y] = cardPoint(e);
+  pointers.set(e.pointerId, { x, y, sx: x, sy: y, t: performance.now() });
   card.setPointerCapture(e.pointerId);
   card.style.transition = 'none';
+  if (pointers.size === 2) {
+    if (drag) { drag = null; resetCard(true); }
+    pan = null;
+    gesture = true;
+    startPinch();
+  } else if (pointers.size === 1) {
+    if (zoomed()) startPan(pointers.get(e.pointerId));
+    else drag = { x: e.clientX, y: e.clientY, t: performance.now(), dx: 0, dy: 0 };
+  }
 });
+
 card.addEventListener('pointermove', (e) => {
-  if (!drag) return;
-  drag.dx = e.clientX - drag.x;
-  drag.dy = e.clientY - drag.y;
-  card.style.transform = `translate(${drag.dx}px, ${Math.min(drag.dy, 40)}px) rotate(${drag.dx / 18}deg)`;
-  setStamps(drag.dx, drag.dy);
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  [p.x, p.y] = cardPoint(e);
+  if (pinch && pointers.size >= 2) {
+    const [a, b] = [...pointers.values()];
+    const d = Math.hypot(a.x - b.x, a.y - b.y);
+    const mx = (a.x + b.x) / 2, my = (a.y + b.y) / 2;
+    zoomAt(pinch.from.s * d / pinch.d, pinch.mx, pinch.my, pinch.from);
+    zoom.x += mx - pinch.mx;
+    zoom.y += my - pinch.my;
+    applyZoom(false);
+  } else if (pan) {
+    zoom.x = pan.zx + p.x - pan.x;
+    zoom.y = pan.zy + p.y - pan.y;
+    applyZoom(false);
+  } else if (drag) {
+    drag.dx = e.clientX - drag.x;
+    drag.dy = e.clientY - drag.y;
+    card.style.transform = `translate(${drag.dx}px, ${Math.min(drag.dy, 40)}px) rotate(${drag.dx / 18}deg)`;
+    setStamps(drag.dx, drag.dy);
+  }
 });
+
+function isDoubleTap(p) {
+  const now = performance.now();
+  const tap = now - p.t < 250 && Math.hypot(p.x - p.sx, p.y - p.sy) < 10;
+  if (!tap) { lastTap = null; return false; }
+  const dbl = lastTap && now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40;
+  lastTap = dbl ? null : { t: now, x: p.x, y: p.y };
+  return dbl;
+}
+
+function endPointer(e) {
+  const p = pointers.get(e.pointerId);
+  if (!p) return;
+  pointers.delete(e.pointerId);
+  if (pointers.size === 1) {
+    // Lifted one finger of a pinch: carry on panning with the other.
+    pinch = null;
+    applyZoom(true);
+    if (zoomed()) startPan([...pointers.values()][0]);
+    return;
+  }
+  if (pointers.size > 1) { startPinch(); return; }
+
+  pinch = null;
+  pan = null;
+  const wasGesture = gesture;
+  gesture = false;
+  if (!wasGesture && isDoubleTap(p)) {
+    drag = null;
+    resetCard(true);
+    if (zoomed()) resetZoom(true);
+    else { zoomAt(2.5, p.x, p.y); applyZoom(true); }
+    return;
+  }
+  if (wasGesture || zoomed()) { drag = null; applyZoom(true); return; }
+  endDrag();
+}
+
 function endDrag() {
   if (!drag) return;
   const { dx, dy, t } = drag;
@@ -198,8 +320,21 @@ function endDrag() {
   if (!up && (Math.abs(dx) > w * 0.28 || (fast && Math.abs(dx) > 40))) return decide(dx > 0 ? 'select' : 'reject');
   resetCard(true);
 }
-card.addEventListener('pointerup', endDrag);
-card.addEventListener('pointercancel', endDrag);
+card.addEventListener('pointerup', endPointer);
+card.addEventListener('pointercancel', endPointer);
+
+// Trackpad pinch (sent as Ctrl+wheel) or Ctrl/⌘+scroll on a computer.
+card.addEventListener('wheel', (e) => {
+  if (!state || !state.current || !(e.ctrlKey || e.metaKey)) return;
+  e.preventDefault();
+  const [x, y] = cardPoint(e);
+  zoomAt(zoom.s * Math.exp(-Math.max(-50, Math.min(50, e.deltaY)) / 100), x, y);
+  applyZoom(false);
+}, { passive: false });
+
+// iOS Safari ignores user-scalable=no; stop it zooming the whole page instead.
+document.addEventListener('gesturestart', (e) => e.preventDefault());
+window.addEventListener('resize', () => applyZoom(false));
 
 imgFront.addEventListener('error', () => {
   if (imgFront.getAttribute('src')) $('no-preview').hidden = false;
@@ -218,6 +353,7 @@ document.addEventListener('keydown', (e) => {
   else if (k === 'ArrowLeft') decide('reject');
   else if (k === 'ArrowUp') decide('maybe');
   else if (k === 'z' || k === 'Z' || k === 'Backspace') undo();
+  else if (k === 'Escape' && zoomed()) resetZoom(true);
   else return;
   e.preventDefault();
 });
@@ -239,9 +375,9 @@ document.addEventListener('visibilitychange', () => {
 
 // Stay in sync if someone swipes on another device (or setup changes).
 setInterval(() => {
-  if (!busy && !drag && document.visibilityState === 'visible') {
+  if (!busy && !drag && !pointers.size && document.visibilityState === 'visible') {
     api('/api/state').then((r) => {
-      if (!r.ok || busy || drag) return;
+      if (!r.ok || busy || drag || pointers.size) return;
       const s = r.data;
       const changed = !state || s.scanning || state.scanning !== s.scanning || s.configured !== state.configured ||
         (s.current && s.current.path) !== (state.current && state.current.path) ||
