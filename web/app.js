@@ -118,13 +118,19 @@ async function refresh() {
 
 const OUT = { select: [1, 0], reject: [-1, 0], maybe: [0, -1] };
 
+// A tap that arrives while the previous decision is still animating or saving
+// is queued (one deep) instead of dropped, so quick double rejects both count.
+let queued = null;
+
 async function decide(op) {
-  if (busy || !state || !state.current) return;
+  if (!state || !state.current) return;
+  if (busy) { if (!queued) queued = op; return; }
   busy = true;
+  lastTap = null; // a decision never pairs with a later tap into a double-tap zoom
   const cur = state.current;
   const next = state.upcoming && state.upcoming[0];
   const [x, y] = OUT[op];
-  card.style.transition = 'transform .28s ease-in, opacity .28s ease-in';
+  card.style.transition = 'transform .16s ease-in, opacity .16s ease-in';
   card.style.transform = `translate(${x * 130}vw, ${y * 120}vh) rotate(${x * 25}deg)`;
   card.style.opacity = '0';
   const label = { select: '♥ Selected', reject: '✕ Rejected', maybe: '? Maybe later' }[op];
@@ -132,14 +138,15 @@ async function decide(op) {
     { select: 'yes', reject: 'no', maybe: 'maybe' }[op]);
 
   const req = api('/api/decide', { path: cur.path, op });
-  await new Promise((r) => setTimeout(r, 280));
+  await new Promise((r) => setTimeout(r, 160));
   // Show the next photo (already loaded behind) while the server catches up.
   resetCard(false);
   if (next) { resetZoom(false); $('no-preview').hidden = true; setImg(imgFront, next.url); }
   const r = await req;
   busy = false;
   if (r.data && r.data.total !== undefined) render(r.data);
-  if (!r.ok && r.status !== 409) toast('⚠️ ' + (r.data.error || 'Something went wrong'), 'no', 4000);
+  if (!r.ok && r.status !== 409) { queued = null; toast('⚠️ ' + (r.data.error || 'Something went wrong'), 'no', 4000); }
+  if (queued) { const q = queued; queued = null; decide(q); }
 }
 
 async function undo() {
