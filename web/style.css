@@ -59,13 +59,15 @@ a { color: var(--accent); }
   flex-direction: column; text-align: center; font-size: 22px; padding: 20px; line-height: 1.6; }
 .message b { font-size: 34px; }
 
-.toast { position: absolute; left: 50%; top: 40%; transform: translate(-50%, -50%) scale(.9); opacity: 0;
-  padding: 14px 26px; border-radius: 40px; font-size: 26px; font-weight: 700; background: rgba(20,20,25,.92);
-  pointer-events: none; transition: opacity .15s, transform .15s; white-space: nowrap; z-index: 5; }
-.toast.show { opacity: 1; transform: translate(-50%, -50%) scale(1); }
+.toast { position: absolute; left: 50%; top: 0; transform: translateX(-50%); opacity: 0; z-index: 5;
+  padding: 0 14px; border-radius: 40px; font-size: 15px; line-height: 18px; font-weight: 700; background: var(--bg);
+  pointer-events: none; transition: opacity .1s; white-space: nowrap; }
+.toast.show { opacity: 1; }
 .toast.yes { color: var(--yes); } .toast.no { color: var(--no); } .toast.maybe { color: var(--maybe); }
 
-footer { padding: 0 10px 10px; }
+footer { position: relative; padding: 0 10px 10px; }
+/* Taps on the buttons never trigger the browser's double-tap page zoom. */
+html, footer, .btn { touch-action: manipulation; }
 .info { font-size: 13px; color: var(--muted); text-align: center; white-space: nowrap; overflow: hidden;
   text-overflow: ellipsis; min-height: 18px; margin-bottom: 8px; }
 .info b { color: var(--text); font-weight: 600; }
@@ -91,6 +93,7 @@ footer { padding: 0 10px 10px; }
   footer { grid-column: 2; grid-row: 3; display: flex; flex-direction: column; justify-content: center; width: 110px; padding: 6px; }
   .buttons { flex-direction: column; gap: 10px; }
   .info { display: none; }
+  .toast { top: 2px; left: 0; right: 0; transform: none; font-size: 13px; white-space: normal; text-align: center; }
 }
 
 /* ---------- Setup page (wizard) ---------- */
