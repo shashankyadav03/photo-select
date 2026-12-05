@@ -439,6 +439,13 @@ function Swipe() {
                 <Kbd>Z</Kbd>
               </td>
             </tr>
+            <tr>
+              <td>Zoom in</td>
+              <td>pinch / double-tap</td>
+              <td>
+                <Kbd>Ctrl</Kbd> + scroll
+              </td>
+            </tr>
           </tbody>
         </table>
       </div>

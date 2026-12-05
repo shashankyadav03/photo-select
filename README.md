@@ -76,6 +76,10 @@ To quit, close the Terminal window (or press Ctrl+C). Next time, start the app a
 | Skip | swipe left / ✕ | ← |
 | Maybe, show again later | swipe up / ? | ↑ |
 | Undo last | ↶ | Z or Backspace |
+| Zoom in to check details | pinch with two fingers, or double-tap | trackpad pinch or Ctrl/⌘ + scroll |
+| Back to full photo | double-tap | Esc |
+
+While zoomed in, one finger moves around the photo instead of swiping. The buttons still work, and the next photo always starts at full view.
 
 Several phones can be open at the same time. They stay in sync.
 
