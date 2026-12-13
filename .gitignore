@@ -44,3 +44,6 @@ Rejected/
 
 # Friends homepage build output (zips are bundled in at deploy time)
 site/public/downloads/
+
+# ...and the homepage screenshots
+!site/public/shots/*
