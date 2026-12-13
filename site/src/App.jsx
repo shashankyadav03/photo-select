@@ -1,7 +1,8 @@
 import { useEffect, useState } from 'react'
 import { PLATFORMS, detectMacChip, detectOS } from './platform.js'
-import { CopyCommand, DownloadButton, Kbd, Tabs, formatSize } from './components.jsx'
+import { CopyCommand, DownloadButton, Tabs, formatSize } from './components.jsx'
 import { AppIcon, ExtractMenu, MacBlocked, SmartScreen, Firewall } from './mocks.jsx'
+import { Badge, FlowDiagram, GestureCard } from './diagrams.jsx'
 
 const LOCAL_URL = 'http://localhost:8787'
 const site = typeof window !== 'undefined' ? window.location.origin : ''
@@ -28,9 +29,9 @@ export default function App() {
       <main>
         {detected === 'phone' && <PhoneBanner />}
         <Hero os={os} chip={chip} manifest={manifest} phone={detected === 'phone'} />
+        <How />
         <Install os={os} setOS={setOS} chip={chip} manifest={manifest} />
         <Swipe />
-        <Privacy />
         <Help os={os} />
       </main>
       <Footer manifest={manifest} />
@@ -132,7 +133,7 @@ function Hero({ os, chip, manifest, phone }) {
           <br />
           <span className="grad">Keep the best 500.</span>
         </h1>
-        <p className="lead">Swipe through your photo library on your phone. Right to keep, left to skip.</p>
+        <p className="lead">Swipe on your phone. Right keeps, left skips.</p>
         <div className="hero-actions">
           {file ? (
             <a className="button primary big" href={`/downloads/${file.name}`} download>
@@ -149,9 +150,11 @@ function Hero({ os, chip, manifest, phone }) {
             </a>
           )}
         </div>
-        <p className="hero-meta">
-          {file ? `${formatSize(file.size)} · ` : ''}No account · Photos never leave your computer
-        </p>
+        <div className="badges">
+          <Badge icon="🔒" label="Nothing uploaded" />
+          <Badge icon="🗂" label="Originals untouched" />
+          <Badge icon="💾" label={file ? `Free · ${formatSize(file.size)}` : 'Free'} />
+        </div>
       </div>
       <div className="hero-visual">
         <div className="glow" />
@@ -177,6 +180,20 @@ function DownloadIcon() {
   )
 }
 
+function How() {
+  return (
+    <section id="how" className="section tight">
+      <div className="section-head reveal">
+        <p className="eyebrow">How it works</p>
+        <h2>Your photos never leave home</h2>
+      </div>
+      <div className="reveal">
+        <FlowDiagram />
+      </div>
+    </section>
+  )
+}
+
 function Install({ os, setOS, chip, manifest }) {
   const steps = {
     mac: macSteps(chip, manifest),
@@ -188,7 +205,7 @@ function Install({ os, setOS, chip, manifest }) {
       <div className="section-head reveal">
         <p className="eyebrow">Install</p>
         <h2>Ready in two minutes</h2>
-        <p className="section-lead">On the computer that has your photos.</p>
+        <p className="section-lead">💻 On the computer with your photos</p>
         <Tabs tabs={PLATFORMS} value={os} onChange={setOS} />
       </div>
       <ol className="timeline" key={os}>
@@ -212,7 +229,7 @@ function macSteps(chip, manifest) {
   return [
     {
       title: 'Download',
-      text: chip === 'intel' ? 'This looks like an Intel Mac.' : 'Most Macs from 2021 on have an Apple chip.',
+      text: chip === 'intel' ? 'Looks like an Intel Mac.' : 'Most Macs since 2021: Apple chip.',
       visual: (
         <div className="visual-center stack">
           <DownloadButton manifest={manifest} label="mac-apple-silicon" primary={chip !== 'intel'}>
@@ -223,22 +240,17 @@ function macSteps(chip, manifest) {
           </DownloadButton>
         </div>
       ),
-      extra: (
-        <p className="hint">
-          Apple menu → About This Mac shows <i>Chip: Apple M…</i> or <i>Intel</i>.
-        </p>
-      ),
     },
     {
       title: 'Open it',
-      text: 'Open the zip in Downloads, then double-click Photo Select.',
+      text: 'Double-click it in Downloads.',
       visual: <AppIcon name="Photo Select" mac />,
     },
     {
       title: 'Blocked? Allow it once',
-      text: 'Click Done. Then System Settings → Privacy & Security → Open Anyway.',
+      text: 'Settings → Privacy & Security → Open Anyway.',
       visual: <MacBlocked />,
-      extra: <p className="hint">Asked about network connections? Click Allow, so your phone can connect.</p>,
+      extra: <p className="hint">Network question? Click Allow.</p>,
     },
   ]
 }
@@ -247,7 +259,7 @@ function windowsSteps(manifest) {
   return [
     {
       title: 'Download',
-      text: 'One zip, about 3 MB.',
+      text: 'One small zip.',
       visual: (
         <div className="visual-center">
           <DownloadButton manifest={manifest} label="windows" primary>
@@ -258,17 +270,17 @@ function windowsSteps(manifest) {
     },
     {
       title: 'Extract',
-      text: 'Right-click the zip → Extract All → Extract.',
+      text: 'Right-click → Extract All.',
       visual: <ExtractMenu />,
     },
     {
       title: 'Open photo-select',
-      text: 'If Windows warns you: More info → Run anyway. Keep the black window open.',
+      text: 'Warning? More info → Run anyway.',
       visual: <SmartScreen />,
     },
     {
       title: 'Allow access',
-      text: 'Tick Private networks, so your phone can connect.',
+      text: 'Tick Private networks.',
       visual: <Firewall />,
     },
   ]
@@ -278,7 +290,7 @@ function linuxSteps(manifest) {
   return [
     {
       title: 'Download',
-      text: 'x86-64 for most PCs, ARM64 for Raspberry Pi and similar.',
+      text: 'ARM64 for Raspberry Pi.',
       visual: (
         <div className="visual-center stack">
           <DownloadButton manifest={manifest} label="linux" primary>
@@ -292,7 +304,7 @@ function linuxSteps(manifest) {
     },
     {
       title: 'Unzip and run',
-      text: 'Double-click photo-select, or run ./photo-select.',
+      text: 'Run ./photo-select',
       visual: <AppIcon name="photo-select" />,
     },
   ]
@@ -303,14 +315,12 @@ function commonSteps(os) {
     {
       title: 'Pick your photo folder',
       text:
-        os === 'mac'
-          ? 'Your browser opens the setup page. Click Choose folder.'
-          : 'Your browser opens the setup page. Paste the folder path.',
+        os === 'mac' ? 'Click Choose folder.' : 'Paste the folder path.',
       visual: <Shot src="/shots/setup-folder.jpg" alt="Choosing the photo folder" w={584} h={449} />,
       extra:
         os === 'windows' ? (
           <p className="hint">
-            In File Explorer: right-click the folder → <b>Copy as path</b>, then <Kbd>Ctrl</Kbd>+<Kbd>V</Kbd>.
+            Right-click folder → <b>Copy as path</b>
           </p>
         ) : os === 'linux' ? (
           <p className="hint">
@@ -320,7 +330,7 @@ function commonSteps(os) {
     },
     {
       title: 'Open it on your phone',
-      text: 'Same Wi-Fi, then type the address it shows. That’s it.',
+      text: 'Same Wi-Fi. Type the address it shows.',
       visual: <Shot src="/shots/setup-phone.jpg" alt="The address to open on your phone" w={584} h={661} />,
       extra: (
         <p className="hint">
@@ -344,55 +354,23 @@ function Shot({ src, alt, w, h }) {
 
 function Swipe() {
   const gestures = [
-    ['→', 'Keep', 'swipe right', 'yes'],
-    ['←', 'Skip', 'swipe left', 'no'],
-    ['↑', 'Maybe', 'see it later', 'maybe'],
-    ['⤢', 'Zoom', 'pinch or double-tap', ''],
-    ['↶', 'Undo', 'tap ↶', ''],
+    ['keep', '→ Keep', 'yes'],
+    ['skip', '← Skip', 'no'],
+    ['maybe', '↑ Maybe', 'maybe'],
+    ['zoom', '⤢ Zoom', ''],
+    ['undo', '↶ Undo', ''],
   ]
   return (
     <section id="swipe" className="section">
       <div className="section-head reveal">
         <p className="eyebrow">Swipe</p>
         <h2>Then just swipe</h2>
-        <p className="section-lead">Mirror your phone to the TV and let everyone vote.</p>
       </div>
       <div className="gestures reveal">
-        {gestures.map(([icon, title, sub, kind]) => (
-          <div className={`gesture ${kind}`} key={title}>
-            <span className="g-icon">{icon}</span>
+        {gestures.map(([kind, title, color]) => (
+          <div className={`gesture ${color}`} key={kind}>
+            <GestureCard kind={kind} />
             <b>{title}</b>
-            <small>{sub}</small>
-          </div>
-        ))}
-      </div>
-      <div className="tv reveal">
-        <span className="tv-icon">📺</span>
-        <div>
-          <b>On the TV</b>
-          <p>
-            iPhone: Control Centre → Screen Mirroring. Android: Cast. Several phones can swipe at once.
-          </p>
-        </div>
-      </div>
-    </section>
-  )
-}
-
-function Privacy() {
-  const items = [
-    ['🔒', 'Nothing uploaded', 'Photos stay on your computer.'],
-    ['🗂', 'Originals untouched', 'Keepers are copied to a Selected folder.'],
-    ['💾', 'Stop any time', 'Progress saves after every swipe.'],
-  ]
-  return (
-    <section className="section">
-      <div className="trio reveal">
-        {items.map(([icon, title, text]) => (
-          <div className="trio-item" key={title}>
-            <span className="trio-icon">{icon}</span>
-            <h3>{title}</h3>
-            <p>{text}</p>
           </div>
         ))}
       </div>
