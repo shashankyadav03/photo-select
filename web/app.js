@@ -126,6 +126,7 @@ async function decide(op) {
   if (!state || !state.current) return;
   if (busy) { if (!queued) queued = op; return; }
   busy = true;
+  decidedAt = performance.now();
   lastTap = null; // a decision never pairs with a later tap into a double-tap zoom
   const cur = state.current;
   const next = state.upcoming && state.upcoming[0];
@@ -144,6 +145,7 @@ async function decide(op) {
   if (next) { resetZoom(false); $('no-preview').hidden = true; setImg(imgFront, next.url); }
   const r = await req;
   busy = false;
+  decidedAt = performance.now();
   if (r.data && r.data.total !== undefined) render(r.data);
   if (!r.ok && r.status !== 409) { queued = null; toast('⚠️ ' + (r.data.error || 'Something went wrong'), 'no', 4000); }
   if (queued) { const q = queued; queued = null; decide(q); }
@@ -224,6 +226,8 @@ let pan = null;    // one-finger pan (zoomed)
 let pinch = null;  // two-finger zoom
 let gesture = false; // a pinch happened; ignore swipes until all fingers lift
 let lastTap = null;
+let decidedAt = 0; // fast swiping right after a decision must never count as a double-tap
+const TAP_COOLDOWN = 1000;
 
 function startPinch() {
   const [a, b] = [...pointers.values()];
@@ -281,7 +285,7 @@ card.addEventListener('pointermove', (e) => {
 
 function isDoubleTap(p) {
   const now = performance.now();
-  const tap = now - p.t < 250 && Math.hypot(p.x - p.sx, p.y - p.sy) < 10;
+  const tap = now - p.t < 250 && Math.hypot(p.x - p.sx, p.y - p.sy) < 10 && now - decidedAt > TAP_COOLDOWN;
   if (!tap) { lastTap = null; return false; }
   const dbl = lastTap && now - lastTap.t < 320 && Math.hypot(p.x - lastTap.x, p.y - lastTap.y) < 40;
   lastTap = dbl ? null : { t: now, x: p.x, y: p.y };

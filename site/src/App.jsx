@@ -1,6 +1,8 @@
 import { useEffect, useState } from 'react'
 import { PLATFORMS, detectMacChip, detectOS } from './platform.js'
-import { CopyCommand, DownloadButton, Kbd, Note, Steps, Tabs } from './components.jsx'
+import { CopyCommand, DownloadButton, Tabs, formatSize } from './components.jsx'
+import { AppIcon, ExtractMenu, MacBlocked, SmartScreen, Firewall } from './mocks.jsx'
+import { Badge, FlowDiagram, GestureCard } from './diagrams.jsx'
 
 const LOCAL_URL = 'http://localhost:8787'
 const site = typeof window !== 'undefined' ? window.location.origin : ''
@@ -19,17 +21,17 @@ export default function App() {
       .catch(() => setManifest(null))
   }, [detected])
 
+  useReveal()
+
   return (
     <>
-      <Header />
+      <Header os={os} chip={chip} manifest={manifest} phone={detected === 'phone'} />
       <main>
         {detected === 'phone' && <PhoneBanner />}
-        <Hero os={os} />
-        <HowItWorks />
+        <Hero os={os} chip={chip} manifest={manifest} phone={detected === 'phone'} />
+        <How />
         <Install os={os} setOS={setOS} chip={chip} manifest={manifest} />
-        <ChooseFolders os={os} setOS={setOS} />
         <Swipe />
-        <Files />
         <Help os={os} />
       </main>
       <Footer manifest={manifest} />
@@ -37,18 +39,74 @@ export default function App() {
   )
 }
 
-function Header() {
+// Fade sections in as they scroll into view.
+function useReveal() {
+  useEffect(() => {
+    const els = document.querySelectorAll('.reveal')
+    if (!('IntersectionObserver' in window)) {
+      els.forEach((el) => el.classList.add('in'))
+      return
+    }
+    const io = new IntersectionObserver(
+      (entries) =>
+        entries.forEach((e) => {
+          if (e.isIntersecting) {
+            e.target.classList.add('in')
+            io.unobserve(e.target)
+          }
+        }),
+      { rootMargin: '0px 0px -8% 0px', threshold: 0.08 },
+    )
+    els.forEach((el) => io.observe(el))
+    return () => io.disconnect()
+  })
+}
+
+// The download that fits this visitor's computer.
+function bestDownload(os, chip) {
+  if (os === 'mac') return chip === 'intel' ? 'mac-intel' : 'mac-apple-silicon'
+  return os === 'windows' ? 'windows' : 'linux'
+}
+
+const DOWNLOAD_NAME = {
+  'mac-apple-silicon': 'Mac',
+  'mac-intel': 'Mac (Intel)',
+  windows: 'Windows',
+  linux: 'Linux',
+  'linux-arm64': 'Linux (ARM)',
+}
+
+function Header({ os, chip, manifest, phone }) {
+  const [scrolled, setScrolled] = useState(false)
+  useEffect(() => {
+    const on = () => setScrolled(window.scrollY > 8)
+    on()
+    window.addEventListener('scroll', on, { passive: true })
+    return () => window.removeEventListener('scroll', on)
+  }, [])
+  // Phones can't run the app, so they never get a download button.
+  const file = !phone && manifest?.files?.[bestDownload(os, chip)]
   return (
-    <header className="header">
-      <a href="#top" className="brand">
-        <img src="/favicon.svg" alt="" width="28" height="28" /> Photo Select
-      </a>
-      <nav>
-        <a href="#install">Install</a>
-        <a href="#folders">Folders</a>
-        <a href="#swipe">Swipe</a>
-        <a href="#help">Help</a>
-      </nav>
+    <header className={scrolled ? 'header scrolled' : 'header'}>
+      <div className="header-inner">
+        <a href="#top" className="brand">
+          <img src="/favicon.svg" alt="" width="26" height="26" /> Photo Select
+        </a>
+        <nav>
+          <a href="#install">Install</a>
+          <a href="#swipe">Swipe</a>
+          <a href="#help">Help</a>
+          {file ? (
+            <a className="pill-link" href={`/downloads/${file.name}`} download>
+              Download
+            </a>
+          ) : (
+            <a className="pill-link" href="#install">
+              Get it
+            </a>
+          )}
+        </nav>
+      </div>
     </header>
   )
 }
@@ -56,496 +114,317 @@ function Header() {
 function PhoneBanner() {
   return (
     <div className="phone-banner">
-      <b>📱 You're on a phone.</b> Photo Select is installed on the <b>computer</b> that has your photos.
-      Open this page on that computer first. You'll use your phone later to swipe.
+      <b>📱 Open this page on your computer.</b> The app runs on the computer with your photos; your phone is for
+      swiping.
       <CopyCommand command={site} label="Copy link" />
     </div>
   )
 }
 
-function Hero({ os }) {
+function Hero({ os, chip, manifest, phone }) {
+  const label = bestDownload(os, chip)
+  const file = !phone && manifest?.files?.[label]
   return (
     <section className="hero" id="top">
       <div className="hero-text">
+        <p className="eyebrow">Free · Private · Mac, Windows &amp; Linux</p>
         <h1>
-          Too many photos?
+          25,000 photos.
           <br />
-          <span className="grad">Swipe to keep the best.</span>
+          <span className="grad">Keep the best 500.</span>
         </h1>
-        <p className="lead">
-          Photo Select shows your photos one at a time on your phone. Swipe right to keep, left to skip.
-          Go from 25,000 photos to your favourite 500, with friends and family voting on the TV.
-        </p>
+        <p className="lead">Swipe on your phone. Right keeps, left skips.</p>
         <div className="hero-actions">
-          <a className="button primary big" href="#install">
-            Install on {PLATFORMS[os]} →
-          </a>
-          <a className="button big" href="#how">
-            How it works
-          </a>
+          {file ? (
+            <a className="button primary big" href={`/downloads/${file.name}`} download>
+              <DownloadIcon /> Download for {DOWNLOAD_NAME[label]}
+            </a>
+          ) : (
+            <a className="button primary big" href="#install">
+              {phone ? 'See how it works' : 'Get Photo Select'}
+            </a>
+          )}
+          {!phone && (
+            <a className="button ghost big" href="#install">
+              How to install
+            </a>
+          )}
         </div>
-        <ul className="badges">
-          <li>🔒 Photos never leave your computer</li>
-          <li>💸 Free</li>
-          <li>⏱ Set up in 2 minutes</li>
-          <li>💾 Progress saved after every swipe</li>
-        </ul>
+        <div className="badges">
+          <Badge icon="🔒" label="Nothing uploaded" />
+          <Badge icon="🗂" label="Originals untouched" />
+          <Badge icon="💾" label={file ? `Free · ${formatSize(file.size)}` : 'Free'} />
+        </div>
       </div>
-      <PhoneMock />
+      <div className="hero-visual">
+        <div className="glow" />
+        <PhoneFrame src="/shots/swipe.jpg" alt="Swiping through photos on a phone" />
+      </div>
     </section>
   )
 }
 
-function PhoneMock() {
+function PhoneFrame({ src, alt }) {
   return (
-    <div className="phone" aria-hidden="true">
-      <div className="phone-stats">
-        <span className="s-yes">♥ 212 / 500</span>
-        <span className="s-no">✕ 3,904</span>
-        <span className="s-maybe">? 41</span>
-      </div>
-      <div className="phone-stage">
-        <div className="phone-card back" />
-        <div className="phone-card front">
-          <div className="sun" />
-          <div className="hill h1" />
-          <div className="hill h2" />
-          <span className="stamp">KEEP</span>
-        </div>
-      </div>
-      <div className="phone-buttons">
-        <span className="pb no">✕</span>
-        <span className="pb maybe">?</span>
-        <span className="pb yes">♥</span>
-      </div>
+    <div className="phone-frame">
+      <img src={src} alt={alt} width="390" height="780" />
     </div>
   )
 }
 
-function HowItWorks() {
-  const cards = [
-    ['💻', 'Install the app', 'One download on the computer that has your photos. No account, no sign-up.'],
-    ['📁', 'Choose your photo folder', 'Point it at the folder (or drive) with your photos and pick where the keepers should go.'],
-    ['📱', 'Swipe on your phone', 'Open the address it shows on any phone on the same Wi-Fi. Mirror to the TV so everyone can vote.'],
-  ]
+function DownloadIcon() {
   return (
-    <section id="how" className="section">
-      <h2>How it works</h2>
-      <div className="cards">
-        {cards.map(([icon, title, text], i) => (
-          <div className="card" key={title}>
-            <div className="card-num">{i + 1}</div>
-            <div className="card-icon">{icon}</div>
-            <h3>{title}</h3>
-            <p>{text}</p>
-          </div>
-        ))}
+    <svg width="18" height="18" viewBox="0 0 24 24" aria-hidden="true">
+      <path d="M12 3v12m0 0-5-5m5 5 5-5M4 20h16" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round" strokeLinejoin="round" />
+    </svg>
+  )
+}
+
+function How() {
+  return (
+    <section id="how" className="section tight">
+      <div className="section-head reveal">
+        <p className="eyebrow">How it works</p>
+        <h2>Your photos never leave home</h2>
+      </div>
+      <div className="reveal">
+        <FlowDiagram />
       </div>
     </section>
   )
 }
 
 function Install({ os, setOS, chip, manifest }) {
+  const steps = {
+    mac: macSteps(chip, manifest),
+    windows: windowsSteps(manifest),
+    linux: linuxSteps(manifest),
+  }[os]
   return (
     <section id="install" className="section">
-      <h2>
-        <span className="step-badge">1</span> Install Photo Select
-      </h2>
-      <p className="section-lead">
-        Do this on the computer that has your photos. Pick your computer below (we guessed for you).
-      </p>
-      <Tabs tabs={PLATFORMS} value={os} onChange={setOS} />
-      <div className="panel">
-        {os === 'mac' && <InstallMac chip={chip} manifest={manifest} />}
-        {os === 'windows' && <InstallWindows manifest={manifest} />}
-        {os === 'linux' && <InstallLinux manifest={manifest} />}
+      <div className="section-head reveal">
+        <p className="eyebrow">Install</p>
+        <h2>Ready in two minutes</h2>
+        <p className="section-lead">💻 On the computer with your photos</p>
+        <Tabs tabs={PLATFORMS} value={os} onChange={setOS} />
       </div>
+      <ol className="timeline" key={os}>
+        {[...steps, ...commonSteps(os)].map((s, i) => (
+          <li className="step reveal" key={s.title}>
+            <div className="step-visual">{s.visual}</div>
+            <div className="step-text">
+              <span className="step-num">{i + 1}</span>
+              <h3>{s.title}</h3>
+              <p>{s.text}</p>
+              {s.extra}
+            </div>
+          </li>
+        ))}
+      </ol>
     </section>
   )
 }
 
-function InstallMac({ chip, manifest }) {
-  return (
-    <>
-      <div className="downloads">
-        <DownloadButton manifest={manifest} label="mac-apple-silicon" primary={chip !== 'intel'}>
-          Mac with Apple chip (M1–M4)
-        </DownloadButton>
-        <DownloadButton manifest={manifest} label="mac-intel" primary={chip === 'intel'}>
-          Mac with Intel chip
-        </DownloadButton>
-      </div>
-      <p className="muted small">
-        {chip
-          ? `This looks like a Mac with ${chip === 'intel' ? 'an Intel' : 'an Apple'} chip.`
-          : 'Not sure which one?'}{' '}
-        Click the Apple menu → <b>About This Mac</b>: <i>Chip: Apple M…</i> means Apple chip, <i>Processor: Intel</i> means
-        Intel.
-      </p>
-      <Steps>
-        <li>
-          Open the <b>Downloads</b> folder and double-click the zip. A <b>Photo Select</b> app with a green heart icon
-          appears. (Optional: drag it into <b>Applications</b>.)
-        </li>
-        <li>
-          <b>Double-click Photo Select.</b> Your web browser opens the setup page by itself. A small icon stays in your
-          Dock while it runs.
-        </li>
-        <li>
-          <b>Your Mac may say “Apple could not verify Photo Select is free of malware”.</b> That's normal for apps that
-          don't come from the App Store. Click <b>Done</b> (not “Move to Trash”), then:
-          <ol className="substeps">
-            <li>
-              Open the <b>Apple menu</b>  → <b>System Settings</b> → <b>Privacy &amp; Security</b>.
-            </li>
-            <li>
-              Scroll down to <b>Security</b>. Next to “Photo Select was blocked” click <b>Open Anyway</b>.
-            </li>
-            <li>
-              Enter your Mac password (or use Touch ID), then click <b>Open</b>. You only need to do this once.
-            </li>
-          </ol>
-        </li>
-        <li>
-          If your Mac asks <i>“Do you want the application Photo Select to accept incoming network connections?”</i>{' '}
-          click <b>Allow</b>. That's how your phone connects.
-        </li>
-      </Steps>
-      <Note>
-        <b>Next time:</b> just double-click Photo Select. To stop it, click <b>Quit Photo Select</b> at the bottom of the
-        setup page.
-      </Note>
-    </>
-  )
+function macSteps(chip, manifest) {
+  return [
+    {
+      title: 'Download',
+      text: chip === 'intel' ? 'Looks like an Intel Mac.' : 'Most Macs since 2021: Apple chip.',
+      visual: (
+        <div className="visual-center stack">
+          <DownloadButton manifest={manifest} label="mac-apple-silicon" primary={chip !== 'intel'}>
+            Mac · Apple chip
+          </DownloadButton>
+          <DownloadButton manifest={manifest} label="mac-intel" primary={chip === 'intel'}>
+            Mac · Intel
+          </DownloadButton>
+        </div>
+      ),
+    },
+    {
+      title: 'Open it',
+      text: 'Double-click it in Downloads.',
+      visual: <AppIcon name="Photo Select" mac />,
+    },
+    {
+      title: 'Blocked? Allow it once',
+      text: 'Settings → Privacy & Security → Open Anyway.',
+      visual: <MacBlocked />,
+      extra: <p className="hint">Network question? Click Allow.</p>,
+    },
+  ]
 }
 
-function InstallWindows({ manifest }) {
-  return (
-    <>
-      <div className="downloads">
-        <DownloadButton manifest={manifest} label="windows" primary>
-          Windows (64-bit)
-        </DownloadButton>
-      </div>
-      <Steps>
-        <li>
-          Right-click the downloaded zip → <b>Extract All…</b> → <b>Extract</b>.
-        </li>
-        <li>
-          Double-click <code>photo-select.exe</code> in the extracted folder. A black window opens and your browser shows
-          the setup page. <b>Keep the black window open</b> while you swipe.
-        </li>
-        <li>
-          If a blue <i>“Windows protected your PC”</i> box appears, click <b>More info</b> → <b>Run anyway</b>. (It
-          appears because the app isn't from the Microsoft Store.)
-        </li>
-        <li>
-          If <b>Windows Firewall</b> asks, tick <b>Private networks</b> and click <b>Allow access</b>. That's how your
-          phone connects.
-        </li>
-      </Steps>
-    </>
-  )
+function windowsSteps(manifest) {
+  return [
+    {
+      title: 'Download',
+      text: 'One small zip.',
+      visual: (
+        <div className="visual-center">
+          <DownloadButton manifest={manifest} label="windows" primary>
+            Windows
+          </DownloadButton>
+        </div>
+      ),
+    },
+    {
+      title: 'Extract',
+      text: 'Right-click → Extract All.',
+      visual: <ExtractMenu />,
+    },
+    {
+      title: 'Open photo-select',
+      text: 'Warning? More info → Run anyway.',
+      visual: <SmartScreen />,
+    },
+    {
+      title: 'Allow access',
+      text: 'Tick Private networks.',
+      visual: <Firewall />,
+    },
+  ]
 }
 
-function InstallLinux({ manifest }) {
-  return (
-    <>
-      <div className="downloads">
-        <DownloadButton manifest={manifest} label="linux" primary>
-          Linux (x86-64)
-        </DownloadButton>
-        <DownloadButton manifest={manifest} label="linux-arm64">
-          Linux (ARM64)
-        </DownloadButton>
-      </div>
-      <Steps>
-        <li>Unzip the download.</li>
-        <li>
-          Double-click <code>photo-select</code> in the extracted folder (or run it from your file manager). Your browser
-          opens the setup page.
-        </li>
-      </Steps>
-    </>
-  )
+function linuxSteps(manifest) {
+  return [
+    {
+      title: 'Download',
+      text: 'ARM64 for Raspberry Pi.',
+      visual: (
+        <div className="visual-center stack">
+          <DownloadButton manifest={manifest} label="linux" primary>
+            Linux · x86-64
+          </DownloadButton>
+          <DownloadButton manifest={manifest} label="linux-arm64">
+            Linux · ARM64
+          </DownloadButton>
+        </div>
+      ),
+    },
+    {
+      title: 'Unzip and run',
+      text: 'Run ./photo-select',
+      visual: <AppIcon name="photo-select" />,
+    },
+  ]
 }
 
-function ChooseFolders({ os, setOS }) {
-  return (
-    <section id="folders" className="section">
-      <h2>
-        <span className="step-badge">2</span> Choose your photo folder
-      </h2>
-      <p className="section-lead">
-        When the app starts, your browser opens its setup page. If it didn't, click this button on the same computer:
-      </p>
-      <p>
-        <a className="button primary" href={LOCAL_URL} target="_blank" rel="noreferrer">
-          Open Photo Select ↗
-        </a>{' '}
-        <span className="muted small">
-          (opens <code>{LOCAL_URL}</code>, which only works while the app is running)
-        </span>
-      </p>
-
-      <div className="setup-mock">
-        <div className="field">
-          <div className="field-label">1. Folder with all your photos</div>
-          <div className="fake-input">{examplePath(os, 'source')}</div>
-          <p>
-            The folder (or drive) that holds your photos. Sub-folders are included, and photos are shown oldest first.
-            Your originals are never changed.
+function commonSteps(os) {
+  return [
+    {
+      title: 'Pick your photo folder',
+      text:
+        os === 'mac' ? 'Click Choose folder.' : 'Paste the folder path.',
+      visual: <Shot src="/shots/setup-folder.jpg" alt="Choosing the photo folder" w={584} h={449} />,
+      extra:
+        os === 'windows' ? (
+          <p className="hint">
+            Right-click folder → <b>Copy as path</b>
           </p>
-        </div>
-        <div className="field">
-          <div className="field-label">2. Where to put the selected photos</div>
-          <div className="fake-input">{examplePath(os, 'output')}</div>
-          <p>
-            A new folder is suggested for you. Keepers are copied into a <b>Selected</b> folder inside it, and your
-            progress is saved there too, so you can stop any time and carry on later.
+        ) : os === 'linux' ? (
+          <p className="hint">
+            e.g. <code>/home/you/Pictures</code>
           </p>
-        </div>
-        <div className="field">
-          <div className="field-label">3. How many photos do you want to end up with?</div>
-          <div className="fake-input short">500</div>
-          <p>Just a goal for the progress bar. You can keep more or fewer.</p>
-        </div>
-        <div className="field">
-          <div className="field-label">4 & 5. What happens when you swipe</div>
-          <p>
-            Leave these on the recommended settings: keepers are <b>copied</b>, skipped photos stay where they are.
-          </p>
-        </div>
-        <div className="fake-button">Start swiping</div>
-      </div>
-
-      <h3>How do I find a folder's path?</h3>
-      <Tabs tabs={PLATFORMS} value={os} onChange={setOS} />
-      <div className="panel">
-        {os === 'mac' && (
-          <Steps>
-            <li>
-              Click <b>Choose…</b> next to the box and pick the folder. That's it.
-            </li>
-            <li>
-              Or in Finder, right-click the folder, hold <Kbd>⌥ Option</Kbd> and click <b>Copy “…” as Pathname</b>,
-              then paste it into the box.
-            </li>
-            <li>
-              Photos on an external drive look like <code>/Volumes/DriveName/Photos</code>.
-            </li>
-          </Steps>
-        )}
-        {os === 'windows' && (
-          <Steps>
-            <li>Open File Explorer and find the folder with your photos.</li>
-            <li>
-              <b>Right-click</b> the folder → <b>Copy as path</b>. (On Windows 10, hold <Kbd>Shift</Kbd> while
-              right-clicking.)
-            </li>
-            <li>
-              Paste it into the box with <Kbd>Ctrl</Kbd> + <Kbd>V</Kbd>. Quotes around it are fine. It looks like{' '}
-              <code>D:\Photos</code> or <code>C:\Users\you\Pictures</code>.
-            </li>
-          </Steps>
-        )}
-        {os === 'linux' && (
-          <Steps>
-            <li>
-              Type or paste the full path, e.g. <code>/home/you/Pictures</code> or{' '}
-              <code>/media/you/Drive/Photos</code>.
-            </li>
-            <li>
-              In most file managers, <Kbd>Ctrl</Kbd> + <Kbd>L</Kbd> shows the current folder's path so you can copy
-              it.
-            </li>
-          </Steps>
-        )}
-      </div>
-    </section>
-  )
+        ) : null,
+    },
+    {
+      title: 'Open it on your phone',
+      text: 'Same Wi-Fi. Type the address it shows.',
+      visual: <Shot src="/shots/setup-phone.jpg" alt="The address to open on your phone" w={584} h={661} />,
+      extra: (
+        <p className="hint">
+          Browser didn’t open?{' '}
+          <a href={LOCAL_URL} target="_blank" rel="noreferrer">
+            Open Photo Select ↗
+          </a>
+        </p>
+      ),
+    },
+  ]
 }
 
-function examplePath(os, kind) {
-  const paths = {
-    mac: ['/Volumes/MyDrive/Photos', '/Volumes/MyDrive/Photos - Selected'],
-    windows: ['D:\\Photos', 'D:\\Photos - Selected'],
-    linux: ['/media/me/MyDrive/Photos', '/media/me/MyDrive/Photos - Selected'],
-  }
-  return paths[os][kind === 'source' ? 0 : 1]
+function Shot({ src, alt, w, h }) {
+  return (
+    <div className="shot">
+      <img src={src} alt={alt} width={w} height={h} loading="lazy" />
+    </div>
+  )
 }
 
 function Swipe() {
-  return (
-    <section id="swipe" className="section">
-      <h2>
-        <span className="step-badge">3</span> Swipe on your phone
-      </h2>
-      <div className="two-col">
-        <div>
-          <Steps>
-            <li>
-              After <b>Start swiping</b>, the setup page shows an address like <code>http://192.168.1.23:8787</code>.
-            </li>
-            <li>
-              On your phone, join the <b>same Wi-Fi</b> as the computer and type that address into the browser.
-            </li>
-            <li>
-              Swipe! Several phones can join at once and they stay in sync.
-            </li>
-            <li>
-              <b>On the TV:</b> iPhone Control Centre → <b>Screen Mirroring</b> → your TV (or Cast on Android). Turn
-              the phone sideways to fill the screen.
-            </li>
-            <li>
-              <b>Tip:</b> on iPhone, Share → <b>Add to Home Screen</b> makes it a full-screen app.
-            </li>
-          </Steps>
-        </div>
-        <table className="controls">
-          <thead>
-            <tr>
-              <th>Action</th>
-              <th>Phone</th>
-              <th>Keyboard</th>
-            </tr>
-          </thead>
-          <tbody>
-            <tr>
-              <td className="c-yes">Keep</td>
-              <td>swipe right / ♥</td>
-              <td>
-                <Kbd>→</Kbd>
-              </td>
-            </tr>
-            <tr>
-              <td className="c-no">Skip</td>
-              <td>swipe left / ✕</td>
-              <td>
-                <Kbd>←</Kbd>
-              </td>
-            </tr>
-            <tr>
-              <td className="c-maybe">Maybe (see again later)</td>
-              <td>swipe up / ?</td>
-              <td>
-                <Kbd>↑</Kbd>
-              </td>
-            </tr>
-            <tr>
-              <td>Undo last</td>
-              <td>↶</td>
-              <td>
-                <Kbd>Z</Kbd>
-              </td>
-            </tr>
-            <tr>
-              <td>Zoom in</td>
-              <td>pinch / double-tap</td>
-              <td>
-                <Kbd>Ctrl</Kbd> + scroll
-              </td>
-            </tr>
-          </tbody>
-        </table>
-      </div>
-    </section>
-  )
-}
-
-function Files() {
-  const items = [
-    ['🔒', 'Nothing is uploaded', 'The app runs on your computer. Phones on your Wi-Fi see photos only while it is running. This website only hosts the download.'],
-    ['🗂', 'Originals stay put', 'Keepers are copied into Selected/, keeping their sub-folders. Skipped photos are just remembered.'],
-    ['💾', 'Stop any time', 'Progress is saved after every swipe. Start the app again, pick the same folders and carry on.'],
-    ['📊', 'Get a spreadsheet', 'Download decisions (CSV) on the setup page lists every photo and what you decided.'],
+  const gestures = [
+    ['keep', '→ Keep', 'yes'],
+    ['skip', '← Skip', 'no'],
+    ['maybe', '↑ Maybe', 'maybe'],
+    ['zoom', '⤢ Zoom', ''],
+    ['undo', '↶ Undo', ''],
   ]
   return (
-    <section className="section">
-      <h2>What happens to my photos?</h2>
-      <div className="cards four">
-        {items.map(([icon, title, text]) => (
-          <div className="card" key={title}>
-            <div className="card-icon">{icon}</div>
-            <h3>{title}</h3>
-            <p>{text}</p>
+    <section id="swipe" className="section">
+      <div className="section-head reveal">
+        <p className="eyebrow">Swipe</p>
+        <h2>Then just swipe</h2>
+      </div>
+      <div className="gestures reveal">
+        {gestures.map(([kind, title, color]) => (
+          <div className={`gesture ${color}`} key={kind}>
+            <GestureCard kind={kind} />
+            <b>{title}</b>
           </div>
         ))}
       </div>
-      <p className="muted small">
-        Works with JPEG, PNG, HEIC (iPhone), GIF, WebP, TIFF and camera RAW. Videos are skipped.
-      </p>
     </section>
   )
 }
 
 function Help({ os }) {
   const uninstall = {
-    mac: (
-      <>
-        Quit it, then drag <b>Photo Select</b> to the Trash.
-      </>
-    ),
-    windows: (
-      <>
-        Delete the folder you extracted (and the zip).
-      </>
-    ),
-    linux: (
-      <>
-        Delete the folder you unzipped.
-      </>
-    ),
+    mac: 'Quit it, then drag Photo Select to the Trash.',
+    windows: 'Delete the folder you extracted (and the zip).',
+    linux: 'Delete the folder you unzipped.',
   }[os]
 
   const faqs = [
     [
       'My phone can’t open the address',
       <>
-        Make sure the phone and computer are on the <b>same Wi-Fi</b> (not a guest network) and the app is still
-        running. If you clicked <i>Deny</i> on the network question: on Mac go to System Settings → Network → Firewall
-        → Options and allow photo-select; on Windows run the app again and allow it, or search “Allow an app through
-        Windows Firewall”.
+        Phone and computer must be on the <b>same Wi-Fi</b> (not a guest network), with the app running. If you clicked
+        Deny on the network question: on Mac, System Settings → Network → Firewall → Options; on Windows, search “Allow
+        an app through Windows Firewall”.
       </>,
     ],
     [
       'Nothing happened after I opened the app',
       <>
-        Give it a few seconds. If the browser didn't open, click{' '}
+        Give it a few seconds, then click{' '}
         <a href={LOCAL_URL} target="_blank" rel="noreferrer">
           Open Photo Select
-        </a>{' '}
-        yourself. If you see an error, download the app again from this page and retry.
+        </a>
+        . Still nothing? Download it again from this page.
       </>,
     ],
+    ['“Photo folder not found”', 'The drive isn’t plugged in, was renamed, or the path has a typo.'],
+    ['Some photos say “Preview not available”', 'Camera RAW files only preview on a Mac. You can still swipe them.'],
+    ['How do I carry on later?', 'Open Photo Select again and choose the same folders. It continues where you left off.'],
+    ['How do I start over?', 'Quit the app and delete the hidden .photo-select folder inside your output folder.'],
+    ['How do I update?', 'Download it again from this page. Your progress is kept.'],
     [
-      '“Photo folder not found”',
-      'The drive isn’t plugged in or was renamed, or there is a typo in the path. Plug it in and click Start swiping again.',
+      'How do I quit or uninstall?',
+      <>
+        Click “Quit Photo Select” at the bottom of the setup page (on Windows, close the black window). To uninstall:{' '}
+        {uninstall}
+      </>,
     ],
-    [
-      'The Choose… button does nothing',
-      'Choose… only works on a Mac. On Windows and Linux, paste the folder path into the box (see “How do I find a folder’s path?” above).',
-    ],
-    [
-      'Some photos say “Preview not available”',
-      'On Windows and Linux, camera RAW files can’t be shown in the browser. You can still swipe them, and on a Mac they show fine.',
-    ],
-    [
-      'How do I carry on later?',
-      'Double-click Photo Select again, choose the same two folders and click Start swiping. It continues where you left off.',
-    ],
-    [
-      'How do I start over?',
-      'Quit the app and delete the hidden .photo-select folder inside your output folder.',
-    ],
-    ['How do I update?', 'Download the latest version from this page and open it the same way. Your progress is kept.'],
-    ['How do I quit or uninstall?', <>To quit, click “Quit Photo Select” at the bottom of the setup page (on Windows, close the black window). To uninstall: {uninstall}</>],
   ]
 
   return (
     <section id="help" className="section">
-      <h2>Help</h2>
-      <div className="faq">
+      <div className="section-head reveal">
+        <p className="eyebrow">Help</p>
+        <h2>Questions</h2>
+      </div>
+      <div className="faq reveal">
         {faqs.map(([q, a]) => (
           <details key={q}>
             <summary>{q}</summary>
@@ -560,7 +439,10 @@ function Help({ os }) {
 function Footer({ manifest }) {
   return (
     <footer className="footer">
-      <span>📸 Photo Select{manifest?.version ? ` · ${manifest.version}` : ''}</span>
+      <span>
+        <img src="/favicon.svg" alt="" width="18" height="18" /> Photo Select
+        {manifest?.version ? ` · ${manifest.version}` : ''}
+      </span>
       <span>Made for friends. Your photos stay on your computer.</span>
     </footer>
   )
